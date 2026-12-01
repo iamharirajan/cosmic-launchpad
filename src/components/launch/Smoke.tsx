@@ -3,9 +3,11 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
 // Feel constants
-const SPAWN_RATE = 1250; // particles per second at full thrust
-const BUOYANCY = 0.95;
-const DRAG = 1.1;
+const BUOYANCY = 0.55;
+const DRAG = 1.85;
+const MAX_PAD_X = 6.2; // horizontal confinement around the pad trench
+const MAX_PAD_Z = 3.8;
+const MAX_PAD_Y = 5.5;
 
 export const smokeVertex = /* glsl */ `
   attribute float aSize;
@@ -64,12 +66,14 @@ export type Emitter = { position: THREE.Vector3; direction: THREE.Vector3; weigh
 type SmokeProps = {
   emittersRef: { current: Emitter[] };
   rateRef: { current: number };
-  /** Particle budget (set by the device quality tier). */
+  /** Particle budget (~150 desktop, ~40 mobile). */
   count: number;
+  /** Disable smoke simulation when prefers-reduced-motion is enabled. */
+  disabled?: boolean;
 };
 
-/** World-space exhaust and ground cloud particles. Left behind as the rocket climbs. */
-export function Smoke({ emittersRef, rateRef, count: COUNT }: SmokeProps) {
+/** Launch-pad and rocket-base exhaust puffs, strictly bounded around the pad. */
+export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: SmokeProps) {
   const points = useRef<THREE.Points>(null);
   const sim = useMemo(() => {
     return {
@@ -117,17 +121,34 @@ export function Smoke({ emittersRef, rateRef, count: COUNT }: SmokeProps) {
 
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
+    const { pos, vel, age, life, size, alpha, heat, base } = sim;
+    if (disabled) {
+      let dirty = false;
+      for (let i = 0; i < COUNT; i++) {
+        if (alpha[i]! > 0 || size[i]! > 0) {
+          alpha[i] = 0;
+          size[i] = 0;
+          age[i] = 999;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        geometry.getAttribute("aAlpha").needsUpdate = true;
+        geometry.getAttribute("aSize").needsUpdate = true;
+      }
+      return;
+    }
+
     // keep puff size consistent when the tracking camera zooms
     const fov = (state.camera as THREE.PerspectiveCamera).fov ?? 38;
     material.uniforms["uScale"]!.value = (state.size.height * 0.189) / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
     const emitters = emittersRef.current;
     const rate = rateRef.current;
-    sim.carry += rate * dt * SPAWN_RATE;
+    // Spawn rate scales cleanly with the capped particle budget (~68/s desktop, ~18/s mobile)
+    sim.carry += rate * dt * (COUNT * 0.45);
     let spawn = Math.floor(sim.carry);
     sim.carry -= spawn;
-    // fewer particles on light devices: each one is a little bigger so clouds keep their mass
-    const sizeBoost = Math.sqrt(4200 / COUNT);
-    spawn = Math.round(spawn * (COUNT / 4200));
+    spawn = Math.min(spawn, 8);
     let totalW = 0;
     for (const e of emitters) totalW += e.weight ?? 1;
     while (spawn-- > 0 && totalW > 0) {
@@ -143,19 +164,19 @@ export function Smoke({ emittersRef, rateRef, count: COUNT }: SmokeProps) {
       const i = sim.cursor;
       sim.cursor = (sim.cursor + 1) % COUNT;
       const j = i * 3;
-      sim.pos[j] = e.position.x + (Math.random() - 0.5) * 0.15;
-      sim.pos[j + 1] = e.position.y - Math.random() * 0.6;
-      sim.pos[j + 2] = e.position.z + (Math.random() - 0.5) * 0.15;
-      const speed = 6 + Math.random() * 5;
-      sim.vel[j] = e.direction.x * speed + (Math.random() - 0.5) * 1.2;
-      sim.vel[j + 1] = e.direction.y * speed + (Math.random() - 0.5) * 1.2;
-      sim.vel[j + 2] = e.direction.z * speed + (Math.random() - 0.5) * 1.2;
+      sim.pos[j] = e.position.x + (Math.random() - 0.5) * 0.25;
+      sim.pos[j + 1] = e.position.y - Math.random() * 0.35;
+      sim.pos[j + 2] = e.position.z + (Math.random() - 0.5) * 0.25;
+      const speed = 3.2 + Math.random() * 2.4;
+      sim.vel[j] = e.direction.x * speed + (Math.random() - 0.5) * 0.9;
+      sim.vel[j + 1] = e.direction.y * speed + (Math.random() - 0.5) * 0.6;
+      sim.vel[j + 2] = e.direction.z * speed + (Math.random() - 0.5) * 0.9;
       sim.age[i] = 0;
-      sim.life[i] = 8 + Math.random() * 8;
-      sim.base[i] = (1.8 + Math.random() * 2.4) * sizeBoost;
+      sim.life[i] = 1.6 + Math.random() * 1.4;
+      sim.base[i] = 0.75 + Math.random() * 0.65;
     }
 
-    const { pos, vel, age, life, size, alpha, heat, base } = sim;
+    let anyAlive = false;
     for (let i = 0; i < COUNT; i++) {
       const a = (age[i] = age[i]! + dt);
       const l = life[i]!;
@@ -164,6 +185,7 @@ export function Smoke({ emittersRef, rateRef, count: COUNT }: SmokeProps) {
         size[i] = 0;
         continue;
       }
+      anyAlive = true;
       const j = i * 3;
       let x = pos[j]!;
       let y = pos[j + 1]!;
@@ -171,33 +193,38 @@ export function Smoke({ emittersRef, rateRef, count: COUNT }: SmokeProps) {
       let vx = vel[j]!;
       let vy = vel[j + 1]!;
       let vz = vel[j + 2]!;
-      // Deflection: most exhaust runs down the flame trench (along x) and billows out of both ends;
-      // a share splashes across the launch platform deck.
+      // Tight deflection right along the flame trench and launch deck
       const onDeck = i % 6 === 0;
       const floor = onDeck ? 0.08 : -0.85;
       if (y < floor) {
         const down = Math.abs(vy);
         if (onDeck) {
           const side = i % 4 === 0 ? 1 : -1;
-          vx = side * (down * 0.9 + 1.5 + Math.random() * 2);
-          vz = (Math.random() - 0.5) * 1.5;
+          vx = side * (down * 0.55 + 0.9 + Math.random() * 0.9);
+          vz = (Math.random() - 0.5) * 0.8;
         } else {
           const side = i % 2 === 0 ? 1 : -1;
-          vx = side * (down * 2.1 + 3 + Math.random() * 3);
-          vz = (Math.random() - 0.5) * 3.5;
+          vx = side * (down * 1.05 + 1.4 + Math.random() * 1.2);
+          vz = (Math.random() - 0.5) * 1.3;
         }
-        vy = 0.8 + Math.random() * 1.4;
+        vy = 0.45 + Math.random() * 0.7;
         y = floor;
       }
       const drag = Math.exp(-DRAG * dt);
       vx *= drag;
-      // hot steam rises harder once it has slowed down, building tall billows
-      vy = vy * drag + BUOYANCY * dt * (1 + Math.min(a, 4) * 0.25);
+      vy = vy * drag + BUOYANCY * dt;
       vz *= drag;
       x += vx * dt;
-      z += 0.15 * dt; // light onshore wind
       y += vy * dt;
       z += vz * dt;
+      // Keep particles tightly confined around the pad & rocket base; fade out beyond bounds
+      const edgeDist = Math.max(Math.abs(x) / MAX_PAD_X, Math.abs(z) / MAX_PAD_Z, Math.max(0, y - MAX_PAD_Y) / 3.0);
+      if (edgeDist >= 1) {
+        age[i] = l + 1;
+        alpha[i] = 0;
+        size[i] = 0;
+        continue;
+      }
       pos[j] = x;
       pos[j + 1] = y;
       pos[j + 2] = z;
@@ -205,13 +232,16 @@ export function Smoke({ emittersRef, rateRef, count: COUNT }: SmokeProps) {
       vel[j + 1] = vy;
       vel[j + 2] = vz;
       const t = a / l;
-      size[i] = base[i]! * (0.7 + Math.min(a, 8) * 1.6);
-      alpha[i] = Math.min(1, a * 3) * (1 - t * t) * 0.92;
-      heat[i] = Math.max(0, 1 - a * 2.4) * 0.8;
+      const edgeFade = 1 - Math.max(0, (edgeDist - 0.65) / 0.35);
+      size[i] = base[i]! * (0.7 + Math.min(a, 2.2) * 0.7);
+      alpha[i] = Math.min(1, a * 4) * (1 - t * t) * edgeFade * 0.72;
+      heat[i] = Math.max(0, 1 - a * 2.6) * 0.85;
     }
 
-    for (const name of ["position", "aSize", "aAlpha", "aHeat"]) {
-      geometry.getAttribute(name).needsUpdate = true;
+    if (anyAlive || rate > 0) {
+      for (const name of ["position", "aSize", "aAlpha", "aHeat"]) {
+        geometry.getAttribute(name).needsUpdate = true;
+      }
     }
   });
 

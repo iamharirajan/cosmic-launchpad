@@ -23,7 +23,11 @@
 - [x] Match the OnoNITE-CLc broadcast view: distant long-lens camera, deep blue ocean horizon behind the pad, natural-toned buildings, foreground scrub
 - [x] Hyper-realistic background: real photographed cloudy sky behind pad and climb, leafier trees
 - [x] Make the launch tower taller with realistic structural detail (levels, cladding, stairs, crane, lightning mast, slidewires) like the reference video
-- [ ] Remove the sudden left-to-right spin (roll program) during the climb
-- [ ] Rebuild the pad from the user's Pad 39A photos: sloped beige hardstand with flame-trench opening, bigger MLP, big white rotating service structure with truss legs, whiter tower
-- [ ] More realistic trees and surroundings (Florida scrub/marsh like the reference photos)
-- [ ] Escape baskets: stay parked (asked the user whether they should slide down)
+- [x] Remove the sudden left-to-right spin (roll program) during the climb
+- [x] Rebuild the pad from the user's Pad 39A photos: sloped beige hardstand with flame-trench opening, bigger MLP, big white rotating service structure with truss legs, whiter tower
+- [x] More realistic trees and surroundings (Florida scrub/marsh like the reference photos)
+- [x] Escape baskets: stay parked
+- [x] Single-language centralized copy (no language switcher/translation UI)
+- [x] Modern space-tech look with subtle glow accents, smooth scroll reveals, preserved content & section order
+- [x] Fix launch smoke mobile lag: confine smoke around pad/base, cap at 150 desktop / 40 mobile, detect mobile & reduce effects, pause off-screen/hidden, respect prefers-reduced-motion
+- [x] Single featured Project Showcase viewer (WebP, lazy-loaded, explicit width/height, swipeable on mobile, tabs & thumbnails for test beds, satellite, mobile case, and new Rhumi Twin WebP photos)

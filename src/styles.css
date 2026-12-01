@@ -105,7 +105,10 @@
   --gradient-scrim: linear-gradient(180deg, oklch(0.09 0.005 260 / 0) 0%, oklch(0.09 0.005 260 / 0.55) 55%, oklch(0.09 0.005 260 / 0.96) 100%);
   --gradient-scrim-side: linear-gradient(90deg, oklch(0.09 0.005 260 / 0.9) 0%, oklch(0.09 0.005 260 / 0.4) 50%, oklch(0.09 0.005 260 / 0) 100%);
   --gradient-haze: radial-gradient(ellipse at center, oklch(0.98 0.01 240 / 0.95) 0%, oklch(0.85 0.04 240 / 0.7) 45%, oklch(0.85 0.04 240 / 0) 80%);
+  --gradient-ambient: radial-gradient(60% 50% at 50% 0%, oklch(0.42 0.16 262 / 0.15) 0%, oklch(0.09 0.005 260 / 0) 75%);
   --shadow-card: 0 20px 50px -20px oklch(0 0 0 / 0.8);
+  --glow-signal: 0 0 28px -8px oklch(0.6 0.22 29 / 0.48);
+  --glow-agency: 0 0 36px -12px oklch(0.42 0.16 262 / 0.45);
 }
 
 @layer base {
@@ -181,6 +184,18 @@
   box-shadow: var(--shadow-card);
 }
 
+@utility bg-ambient {
+  background-image: var(--gradient-ambient);
+}
+
+@utility glow-signal {
+  box-shadow: var(--glow-signal);
+}
+
+@utility glow-agency {
+  box-shadow: var(--glow-agency);
+}
+
 @utility grid-lines {
   background-image:
     linear-gradient(var(--color-line) 1px, transparent 1px),
@@ -220,4 +235,26 @@
 
 @utility animate-scroll-cue {
   animation: scroll-cue 1.8s ease-in-out infinite;
+}
+
+@utility reveal-item {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 550ms cubic-bezier(0.2, 0.7, 0.2, 1), transform 550ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@utility reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

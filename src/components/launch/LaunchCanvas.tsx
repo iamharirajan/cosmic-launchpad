@@ -51,12 +51,29 @@ const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
-function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySettings }) {
-  const { camera, scene, gl } = useThree();
+function Scene({
+  onReady,
+  quality,
+  reducedMotion,
+}: {
+  onReady: () => void;
+  quality: QualitySettings;
+  reducedMotion: boolean;
+}) {
+  const { camera, scene, gl, invalidate } = useThree();
   // reflections of the photographed sky while on the ground; the studio Lightformer env stays for space
   const skyEnv = useRef<THREE.Texture | null>(null);
   const studioEnv = useRef<THREE.Texture | null>(null);
   const smoothP = useRef(launchState.progress);
+
+  // When reduced-motion uses frameloop="demand", render a fresh frame on scroll updates
+  useEffect(() => {
+    if (!reducedMotion) return;
+    const onScroll = () => invalidate();
+    invalidate();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [reducedMotion, invalidate]);
 
   const stack = useRef<THREE.Group>(null);
   const srbL = useRef<THREE.Group>(null);
@@ -114,7 +131,7 @@ function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySett
     const dt = Math.min(rawDt, 0.05);
     const t = state.clock.elapsedTime;
     smoothP.current += (launchState.progress - smoothP.current) * (1 - Math.exp(-SCROLL_DAMP * dt));
-    if (launchState.snap) smoothP.current = launchState.progress;
+    if (launchState.snap || reducedMotion) smoothP.current = launchState.progress;
     const p = smoothP.current;
     const inSpace = p >= PHASE_SWITCH;
     const a = ascent(p);
@@ -138,8 +155,8 @@ function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySett
     ssmeThrust.current = ssmeOn;
     srbThrust.current = srbOn * (inSpace ? 0.75 : 1);
     const steam = ssmeOn * (1 - smooth(0, 0.12, a));
-    // pad clouds only near the ground; higher up the Trail lays the exhaust column
-    smokeRate.current = inSpace ? 0 : srbOn * (1 - smooth(0.06, 0.22, a)) + steam * 0.45;
+    // pad clouds only near the launch pad and rocket base; off when reduced motion is active
+    smokeRate.current = inSpace || reducedMotion ? 0 : srbOn * (1 - smooth(0.04, 0.14, a)) + steam * 0.4;
     emitters.current[2]!.weight = steam * (1 - srbOn * 0.6);
 
     // --- Stack transform ----------------------------------------------------
@@ -148,7 +165,7 @@ function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySett
       if (!inSpace) {
         const lift = Math.pow(a, 2.2) * ASCENT_HEIGHT;
         const tilt = -MAX_TILT * Math.pow(a, 1.5);
-        const shake = srbOn * (1 - a) * 0.012;
+        const shake = reducedMotion ? 0 : srbOn * (1 - a) * 0.012;
         st.position.set(Math.pow(a, 3) * 14 + (Math.random() - 0.5) * shake, lift, 0);
         st.rotation.order = "ZYX";
         // no roll program: it read as a sudden left-to-right spin, and space keeps the same heading
@@ -183,7 +200,7 @@ function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySett
       emitters.current[2]!.position.set(0, layout.srbL.y + 0.25, 0.55).applyMatrix4(st.matrixWorld);
       emitters.current.forEach((e) => e.direction.copy(dir));
       trailSource.current.copy(emitters.current[0]!.position).add(emitters.current[1]!.position).multiplyScalar(0.5);
-      trailActive.current = inSpace ? 0 : srbOn;
+      trailActive.current = inSpace || reducedMotion ? 0 : srbOn;
 
       if (engineLight.current) {
         engineLight.current.position.set(0, -1.2, 0).applyMatrix4(st.matrixWorld);
@@ -232,7 +249,7 @@ function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySett
       // Distant long-lens tracking camera, like broadcast launch footage shot from across the marsh:
       // it never moves, only tilts up to follow the stack and zooms so the vehicle stays a similar size in frame.
       camera.position.set(Math.sin(CAM_ANGLE) * CAM_DIST + px * 3, CAM_HEIGHT + py * 1.5, Math.cos(CAM_ANGLE) * CAM_DIST);
-      const shake = srbThrust.current * (1 - smooth(0, 0.3, a)) * 0.04;
+      const shake = reducedMotion ? 0 : srbThrust.current * (1 - smooth(0, 0.3, a)) * 0.04;
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;
       lookTarget.set(sp.x, sp.y + 2.4 - smooth(0.02, 0.3, a) * 0.4, 0);
@@ -296,8 +313,8 @@ function Scene({ onReady, quality }: { onReady: () => void; quality: QualitySett
 
       <group ref={ground}>
         <LaunchPad trees={quality.trees} />
-        <Smoke emittersRef={emitters} rateRef={smokeRate} count={quality.smokeParticles} />
-        <Trail sourceRef={trailSource} activeRef={trailActive} count={quality.trailParticles} />
+        <Smoke emittersRef={emitters} rateRef={smokeRate} count={quality.smokeParticles} disabled={reducedMotion} />
+        <Trail sourceRef={trailSource} activeRef={trailActive} count={quality.trailParticles} disabled={reducedMotion} />
       </group>
 
       <group ref={space} visible={false}>
@@ -333,10 +350,16 @@ function ReadyMarker({ onReady }: { onReady: () => void }) {
   return null;
 }
 
-export default function LaunchCanvas() {
+export default function LaunchCanvas({
+  active = true,
+  reducedMotion = false,
+}: {
+  active?: boolean;
+  reducedMotion?: boolean;
+}) {
   const wrapper = useRef<HTMLDivElement>(null);
   const markReady = () => wrapper.current?.setAttribute("data-scene-ready", "true");
-  // Full detail on every device; the monitor only steps resolution down if a device can't keep up.
+  // Mobile & weak devices get the light tier (40 smoke particles, no multi-pass blur/bloom); desktop gets 150.
   const quality = useMemo(() => QUALITY[selectTier(QUALITY_MODE, readDeviceHints())], []);
   const deviceDpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const [dpr, setDpr] = useState(() => Math.min(deviceDpr, quality.maxDpr));
@@ -344,13 +367,22 @@ export default function LaunchCanvas() {
     if (import.meta.env.DEV) (window as unknown as { __launch: typeof launchState }).__launch = launchState;
   }, []);
 
+  const frameloop = !active ? "never" : reducedMotion ? "demand" : "always";
+
   return (
     <div ref={wrapper} className="absolute inset-0">
       <Canvas
+        frameloop={frameloop}
         shadows="soft"
         dpr={dpr}
         camera={{ fov: 38, near: 0.1, far: 4000, position: [10, 3, 16] }}
-        gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
+        gl={{
+          antialias: !quality.postProcessing,
+          powerPreference: "high-performance",
+          stencil: false,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.05,
+        }}
       >
         <PerformanceMonitor
           onDecline={() => setDpr((d) => Math.max(quality.minDpr, +(d * 0.8).toFixed(2)))}
@@ -359,17 +391,18 @@ export default function LaunchCanvas() {
           onFallback={() => setDpr(quality.minDpr)}
         />
         <color attach="background" args={["#000000"]} />
-        <Scene onReady={markReady} quality={quality} />
-        <EffectComposer multisampling={quality.msaa} enableNormalPass={false}>
-          {/* only HDR highlights (engine plumes, sun glint) cross the threshold */}
-          <Bloom mipmapBlur luminanceThreshold={1.05} luminanceSmoothing={0.25} intensity={0.85} radius={0.7} />
-          <HueSaturation saturation={0.08} />
-          <BrightnessContrast contrast={0.06} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          <Vignette offset={0.32} darkness={0.5} />
-          {/* faint film grain so flat sky and smoke read like camera footage, not CG gradients */}
-          <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.22} />
-        </EffectComposer>
+        <Scene onReady={markReady} quality={quality} reducedMotion={reducedMotion} />
+        {quality.postProcessing && (
+          <EffectComposer multisampling={quality.msaa} enableNormalPass={false}>
+            {/* only HDR highlights (engine plumes, sun glint) cross the threshold */}
+            <Bloom mipmapBlur luminanceThreshold={1.08} luminanceSmoothing={0.25} intensity={0.72} radius={0.5} />
+            <HueSaturation saturation={0.08} />
+            <BrightnessContrast contrast={0.06} />
+            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+            <Vignette offset={0.32} darkness={0.48} />
+            <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.18} />
+          </EffectComposer>
+        )}
       </Canvas>
     </div>
   );
