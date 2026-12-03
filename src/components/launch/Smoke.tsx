@@ -2,12 +2,11 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
+import { PAD_SMOKE, padSmokeFade } from "./smokeProfile";
+
 // Feel constants
 const BUOYANCY = 0.55;
 const DRAG = 1.85;
-const MAX_PAD_X = 6.2; // horizontal confinement around the pad trench
-const MAX_PAD_Z = 3.8;
-const MAX_PAD_Y = 5.5;
 
 export const smokeVertex = /* glsl */ `
   attribute float aSize;
@@ -48,7 +47,7 @@ export const smokeFragment = /* glsl */ `
     // cauliflower edge: lumpy fbm boundary like a rising steam cloud
     vec2 q = c * 3.2 + vSeed * 17.0;
     float n = noise(q) * 0.6 + noise(q * 2.1) * 0.3 + noise(q * 4.3) * 0.1;
-    float body = smoothstep(0.5, 0.18, d + (n - 0.5) * 0.32);
+    float body = 1.0 - smoothstep(0.18, 0.5, d + (n - 0.5) * 0.32);
     if (body < 0.01) discard;
     // sun from upper left: bright tops, grey undersides, warm glow from the flame
     float lit = clamp(0.55 - c.y * 1.1 + c.x * -0.35 + (n - 0.5) * 0.5, 0.0, 1.0);
@@ -125,7 +124,7 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
     if (disabled) {
       let dirty = false;
       for (let i = 0; i < COUNT; i++) {
-        if (alpha[i]! > 0 || size[i]! > 0) {
+        if ((alpha[i] ?? 0) > 0 || (size[i] ?? 0) > 0) {
           alpha[i] = 0;
           size[i] = 0;
           age[i] = 999;
@@ -141,7 +140,8 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
 
     // keep puff size consistent when the tracking camera zooms
     const fov = (state.camera as THREE.PerspectiveCamera).fov ?? 38;
-    material.uniforms["uScale"]!.value = (state.size.height * 0.189) / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+    const scale = material.uniforms["uScale"];
+    if (scale) scale.value = (state.size.height * 0.189) / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
     const emitters = emittersRef.current;
     const rate = rateRef.current;
     // Spawn rate scales cleanly with the capped particle budget (~68/s desktop, ~18/s mobile)
@@ -153,7 +153,8 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
     for (const e of emitters) totalW += e.weight ?? 1;
     while (spawn-- > 0 && totalW > 0) {
       let r = Math.random() * totalW;
-      let e = emitters[0]!;
+      let e = emitters[0];
+      if (!e) break;
       for (const cand of emitters) {
         r -= cand.weight ?? 1;
         if (r <= 0) {
@@ -172,14 +173,14 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
       sim.vel[j + 1] = e.direction.y * speed + (Math.random() - 0.5) * 0.6;
       sim.vel[j + 2] = e.direction.z * speed + (Math.random() - 0.5) * 0.9;
       sim.age[i] = 0;
-      sim.life[i] = 1.6 + Math.random() * 1.4;
+      sim.life[i] = 1.8 + Math.random() * 0.7;
       sim.base[i] = 0.75 + Math.random() * 0.65;
     }
 
     let anyAlive = false;
     for (let i = 0; i < COUNT; i++) {
-      const a = (age[i] = age[i]! + dt);
-      const l = life[i]!;
+      const a = (age[i] = (age[i] ?? 999) + dt);
+      const l = life[i] ?? 1;
       if (a > l) {
         alpha[i] = 0;
         size[i] = 0;
@@ -187,15 +188,16 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
       }
       anyAlive = true;
       const j = i * 3;
-      let x = pos[j]!;
-      let y = pos[j + 1]!;
-      let z = pos[j + 2]!;
-      let vx = vel[j]!;
-      let vy = vel[j + 1]!;
-      let vz = vel[j + 2]!;
+      let x = pos[j] ?? 0;
+      let y = pos[j + 1] ?? 0;
+      let z = pos[j + 2] ?? 0;
+      let vx = vel[j] ?? 0;
+      let vy = vel[j + 1] ?? 0;
+      let vz = vel[j + 2] ?? 0;
       // Tight deflection right along the flame trench and launch deck
       const onDeck = i % 6 === 0;
-      const floor = onDeck ? 0.08 : -0.85;
+      // Keep visible steam above the solid platform, not buried in its geometry.
+      const floor = 0.08;
       if (y < floor) {
         const down = Math.abs(vy);
         if (onDeck) {
@@ -218,8 +220,8 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
       y += vy * dt;
       z += vz * dt;
       // Keep particles tightly confined around the pad & rocket base; fade out beyond bounds
-      const edgeDist = Math.max(Math.abs(x) / MAX_PAD_X, Math.abs(z) / MAX_PAD_Z, Math.max(0, y - MAX_PAD_Y) / 3.0);
-      if (edgeDist >= 1) {
+      const edgeFade = padSmokeFade(x, y, z);
+      if (edgeFade <= 0) {
         age[i] = l + 1;
         alpha[i] = 0;
         size[i] = 0;
@@ -232,9 +234,8 @@ export function Smoke({ emittersRef, rateRef, count: COUNT, disabled = false }: 
       vel[j + 1] = vy;
       vel[j + 2] = vz;
       const t = a / l;
-      const edgeFade = 1 - Math.max(0, (edgeDist - 0.65) / 0.35);
-      size[i] = base[i]! * (0.7 + Math.min(a, 2.2) * 0.7);
-      alpha[i] = Math.min(1, a * 4) * (1 - t * t) * edgeFade * 0.72;
+      size[i] = Math.min(PAD_SMOKE.maxSize, (base[i] ?? 1) * (0.7 + Math.min(a, 2.2) * 0.5));
+      alpha[i] = Math.min(1, a * 4) * (1 - t * t) * edgeFade * 0.62;
       heat[i] = Math.max(0, 1 - a * 2.6) * 0.85;
     }
 

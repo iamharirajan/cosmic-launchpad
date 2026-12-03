@@ -11,6 +11,7 @@ import skyPhoto from "@/assets/textures/cumulus_sky_4k.jpg.asset.json";
 import { ShuttleStack, createStackLayout } from "./Shuttle";
 import { QUALITY, QUALITY_MODE, readDeviceHints, selectTier, type QualitySettings } from "./quality";
 import { Smoke, type Emitter } from "./Smoke";
+import { padSmokeRate } from "./smokeProfile";
 import { Trail } from "./Trail";
 import {
   IGNITION_AT,
@@ -97,6 +98,9 @@ function Scene({
     { position: new THREE.Vector3(), direction: new THREE.Vector3(0, -1, 0) },
     // main-engine start: steam from the sound-suppression water under the orbiter
     { position: new THREE.Vector3(), direction: new THREE.Vector3(0, -1, 0), weight: 0 },
+    // Lateral steam outlets clear the solid MLP deck instead of disappearing inside it.
+    { position: new THREE.Vector3(-2.85, 0.12, 1.7), direction: new THREE.Vector3(-1, 0.08, 0.15), weight: 2 },
+    { position: new THREE.Vector3(2.85, 0.12, 1.7), direction: new THREE.Vector3(1, 0.08, 0.15), weight: 2 },
   ]);
 
   const skyMat = useMemo(createSkyMaterial, []);
@@ -156,7 +160,7 @@ function Scene({
     srbThrust.current = srbOn * (inSpace ? 0.75 : 1);
     const steam = ssmeOn * (1 - smooth(0, 0.12, a));
     // pad clouds only near the launch pad and rocket base; off when reduced motion is active
-    smokeRate.current = inSpace || reducedMotion ? 0 : srbOn * (1 - smooth(0.04, 0.14, a)) + steam * 0.4;
+    smokeRate.current = padSmokeRate(p, reducedMotion);
     emitters.current[2]!.weight = steam * (1 - srbOn * 0.6);
 
     // --- Stack transform ----------------------------------------------------
@@ -198,7 +202,7 @@ function Scene({
       emitters.current[0]!.position.copy(layout.srbL).setY(layout.srbL.y - 0.1).applyMatrix4(st.matrixWorld);
       emitters.current[1]!.position.copy(layout.srbR).setY(layout.srbR.y - 0.1).applyMatrix4(st.matrixWorld);
       emitters.current[2]!.position.set(0, layout.srbL.y + 0.25, 0.55).applyMatrix4(st.matrixWorld);
-      emitters.current.forEach((e) => e.direction.copy(dir));
+      emitters.current.slice(0, 3).forEach((e) => e.direction.copy(dir));
       trailSource.current.copy(emitters.current[0]!.position).add(emitters.current[1]!.position).multiplyScalar(0.5);
       trailActive.current = inSpace || reducedMotion ? 0 : srbOn;
 
