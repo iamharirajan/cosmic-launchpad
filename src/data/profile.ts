@@ -46,6 +46,10 @@ export const siteCopy = {
       title: "Intro",
       headline: "Designing flight hardware that has to survive the test stand.",
       body: "A short walkthrough of what I do: designing fins, nozzles, airframes and other critical components, and why design iteration and design for manufacturability matter before a part ever reaches the machine shop.",
+      facts: [
+        { label: "Designed and developed", value: "Rhumi Twin rocket, launched by Space Zone Aerospace, and vertical and horizontal test beds for engine testing." },
+        { label: "Tools", value: "SolidWorks, CATIA V5, Fusion 360, Ultimaker Cura" },
+      ],
     },
     projects: {
       index: "02",
@@ -88,7 +92,7 @@ export const profile = {
   youtube: "https://www.youtube.com/@nebulaspacetime",
   instagram: "https://www.instagram.com/nebulaspacetime",
   summary:
-    "Junior Design Engineer at Space Zone Aerospace, designing rocket and missile hardware from concept to hot-fire. Designed and assembled the Rhumi twin rocket, successfully launched by the company, and developed the vertical and horizontal test beds.",
+    "Junior Design Engineer at Space Zone Aerospace, designing rocket and missile hardware from concept to hot-fire. Designed and developed both the Rhumi Twin rocket, successfully launched by the company, and the vertical and horizontal test beds.",
   cycle: "Hands-on across the full cycle: SolidWorks design, fabrication, assembly, and live static fire testing.",
 };
 
@@ -261,9 +265,9 @@ export const missions: Mission[] = [
     code: "MISSION-001",
     category: "Launch Vehicle",
     title: "Rhumi Twin Rocket",
-    summary: "Designed and assembled the Rhumi twin rocket at Space Zone Aerospace — successfully launched by the company.",
+    summary: "Designed and developed the Rhumi Twin rocket at Space Zone Aerospace — successfully launched by the company.",
     details: [
-      "Launch footage of the Rhumi twin rocket, the vehicle I designed at Space Zone Aerospace and which the company launched successfully.",
+      "Launch footage of the Rhumi Twin rocket, the vehicle I designed and developed at Space Zone Aerospace and which the company launched successfully.",
     ],
     tags: ["Launched", "SolidWorks", "Space Zone Aerospace"],
     image: rhumiLiftoffRailWebp.url,
@@ -275,7 +279,7 @@ export const missions: Mission[] = [
     category: "Structures",
     title: "Vertical & Horizontal Test Beds",
     summary:
-      "Developed both the vertical and horizontal test bed structures for rocket engine testing, and supported live static fire operations.",
+      "Designed and developed both the vertical and horizontal test bed structures for rocket engine testing, and supported live static fire operations.",
     details: ["Vertical and horizontal test beds for engine testing", "Supported live static fire operations"],
     tags: ["Structures", "Test Systems", "SolidWorks"],
     image: testBedVerticalWebp.url,
@@ -303,7 +307,7 @@ export const missions: Mission[] = [
     summary:
       "3D printed structural frames to validate fit and assembly, cutting iteration time before machined production.",
     details: ["3D printed structural frames", "Fit and assembly validated before machined production"],
-    tags: ["Ultimaker Cura", "PrusaSlicer", "3D Printing"],
+    tags: ["Ultimaker Cura", "PrusaSlicer"],
     image: cubesatPrototypesWebp.url,
     imageContain: true,
     status: "Complete",
@@ -336,7 +340,7 @@ export const skills = [
   { group: "Flight Hardware Design", items: ["Nozzles", "Injectors", "Pyro Valves", "Fins", "Airframes", "Fuel Grains"] },
   {
     group: "Manufacturing & Prototyping",
-    items: ["3D Printing", "Ultimaker Cura", "PrusaSlicer", "Fuel Grain Fabrication", "Engine Assembly/Disassembly", "DFM"],
+    items: ["Ultimaker Cura", "PrusaSlicer", "Fuel Grain Fabrication", "Engine Assembly/Disassembly", "DFM"],
   },
   { group: "Other", items: ["Procurement & Vendor Coordination", "BOMs", "Mechanical Drawings"] },
 ];
@@ -348,8 +352,8 @@ export const education = [
 ];
 
 export const certifications = [
-  { title: "Rhumi Twin Rocket", note: "Designed by me — successfully launched by Space Zone Aerospace" },
-  { title: "Vertical & Horizontal Test Beds", note: "Developed for rocket engine testing" },
+  { title: "Rhumi Twin Rocket", note: "Designed and developed by me — successfully launched by Space Zone Aerospace" },
+  { title: "Vertical & Horizontal Test Beds", note: "Designed and developed for rocket engine testing" },
   { title: "IELTS — B2 Level", note: "Upper Intermediate, April 2024" },
   { title: "NCC C Certificate", note: "National Cadet Corps — leadership & national service" },
 ];

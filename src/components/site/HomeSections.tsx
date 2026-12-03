@@ -11,12 +11,6 @@ import { Reveal } from "./Reveal";
 /* Section order mirrors the live site (iamharirajan.github.io):
    01 Intro · 02 Projects · 03 Experience · 04 Systems · 05 Education · 06 Achievements · 07 YouTube · 08 Contact */
 
-const introFacts = [
-  { label: "Designed", value: "Rhumi twin rocket, launched by Space Zone Aerospace" },
-  { label: "Developed", value: "Vertical and horizontal test beds for engine testing" },
-  { label: "Tools", value: "SolidWorks, CATIA V5, Fusion 360, 3D printing" },
-];
-
 const channels = [
   { icon: Mail, eyebrow: "Primary comm link", title: "Email", value: profile.email, href: `mailto:${profile.email}`, cta: "Send message" },
   { icon: MapPin, eyebrow: "Location", title: "Base of operations", value: profile.location },
@@ -59,8 +53,8 @@ export function HomeSections() {
                   {copy.intro.body}
                 </p>
                 <dl className="mt-8 max-w-2xl divide-y divide-line border-y border-line">
-                  {introFacts.map((f) => (
-                    <div key={f.label} className="grid gap-1 py-4 sm:grid-cols-[140px_1fr]">
+                  {copy.intro.facts.map((f) => (
+                    <div key={f.label} className="grid gap-2 py-4 sm:grid-cols-[minmax(0,180px)_minmax(0,1fr)]">
                       <dt className="eyebrow text-muted-foreground">{f.label}</dt>
                       <dd className="text-foreground/90">{f.value}</dd>
                     </div>
